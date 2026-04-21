@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Wi-Fi Speedtest Survey Dashboard — Real-time results from AP speed testing.">
+    <title>Wi-Fi Speedtest Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/app_style.css">
+</head>
+<body>
+    <!-- ========== HEADER ========== -->
+    <header class="header">
+        <div class="header__brand">
+            <svg class="header__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+                <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+                <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+                <circle cx="12" cy="20" r="1"></circle>
+            </svg>
+            <h1>Wi-Fi Speedtest Dashboard</h1>
+        </div>
+        <div class="header__meta">
+            <span class="live-badge" id="liveBadge">● Live</span>
+            <span class="last-updated" id="lastUpdated">Updated just now</span>
+            <span class="survey-name">{{ current_survey }}</span>
+        </div>
+    </header>
+
+    <!-- ========== SUMMARY CARDS ========== -->
+    <section class="summary" id="summarySection">
+        <div class="card card--aps">
+            <div class="card__icon">📡</div>
+            <div class="card__value" id="totalAps">{{ summary.total_aps or 0 }}</div>
+            <div class="card__label">APs Tested</div>
+        </div>
+        <div class="card card--tests">
+            <div class="card__icon">🧪</div>
+            <div class="card__value" id="totalTests">{{ summary.total_tests or 0 }}</div>
+            <div class="card__label">Total Tests</div>
+        </div>
+        <div class="card card--pass">
+            <div class="card__icon">✅</div>
+            <div class="card__value" id="passRate">{{ summary.pass_rate or 0 }}%</div>
+            <div class="card__label">Pass Rate</div>
+        </div>
+        <div class="card card--download">
+            <div class="card__icon">⬇️</div>
+            <div class="card__value" id="avgDownload">{{ summary.avg_download or 0 }}</div>
+            <div class="card__label">Avg Download (Mbps)</div>
+        </div>
+        <div class="card card--upload">
+            <div class="card__icon">⬆️</div>
+            <div class="card__value" id="avgUpload">{{ summary.avg_upload or 0 }}</div>
+            <div class="card__label">Avg Upload (Mbps)</div>
+        </div>
+        <div class="card card--ping">
+            <div class="card__icon">🏓</div>
+            <div class="card__value" id="avgPing">{{ summary.avg_ping or 0 }}</div>
+            <div class="card__label">Avg Ping (ms)</div>
+        </div>
+        <div class="card card--rssi">
+            <div class="card__icon">📶</div>
+            <div class="card__value" id="avgRssi">{{ summary.avg_rssi or 0 }}</div>
+            <div class="card__label">Avg RSSI (dBm)</div>
+        </div>
+        <div class="card card--fail">
+            <div class="card__icon">❌</div>
+            <div class="card__value" id="failCount">{{ (summary.fail_count or 0) + (summary.error_count or 0) }}</div>
+            <div class="card__label">Failures</div>
+        </div>
+    </section>
+
+    <!-- ========== AP STATUS OVERVIEW ========== -->
+    <section class="ap-overview" id="apOverview">
+        <h2 class="section-title">AP Status Overview</h2>
+        <div class="ap-grid" id="apGrid">
+            <!-- Populated by JavaScript -->
+        </div>
+    </section>
+
+    <!-- ========== CONTROLS BAR ========== -->
+    <section class="controls">
+        <div class="controls__left">
+            <label for="surveyFilter" class="controls__label">Survey:</label>
+            <select id="surveyFilter" class="controls__select" style="margin-right: 1rem;">
+                <option value="all" {% if current_survey == 'All Surveys' %}selected{% endif %}>All Surveys</option>
+                {% for s in surveys %}
+                <option value="{{ s }}" {% if s == current_survey %}selected{% endif %}>{{ s }}</option>
+                {% endfor %}
+            </select>
+
+            <label for="apFilter" class="controls__label">Filter by AP:</label>
+            <select id="apFilter" class="controls__select">
+                <option value="all">All APs</option>
+            </select>
+        </div>
+        <div class="controls__right">
+            <button class="btn btn--delete" id="deleteSurveyBtn" style="display: none; background: var(--accent-red); margin-right: 1rem;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                </svg>
+                Delete Survey
+            </button>
+            <a href="/export/csv{% if current_survey != 'All Surveys' %}?survey={{ current_survey }}{% endif %}" class="btn btn--export" id="exportBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                Export CSV
+            </a>
+        </div>
+    </section>
+
+    <!-- ========== RESULTS TABLE ========== -->
+    <section class="table-container">
+        <table class="results-table" id="resultsTable">
+            <thead>
+                <tr>
+                    <th data-sort="ap_label">AP Label</th>
+                    <th data-sort="ssid">SSID</th>
+                    <th data-sort="iteration">Iter</th>
+                    <th data-sort="rssi_dbm">RSSI (dBm)</th>
+                    <th data-sort="channel">Channel</th>
+                    <th data-sort="band">Band</th>
+                    <th data-sort="download_mbps">Download (Mbps)</th>
+                    <th data-sort="upload_mbps">Upload (Mbps)</th>
+                    <th data-sort="ping_ms">Ping (ms)</th>
+                    <th data-sort="bssid">BSSID</th>
+                    <th data-sort="status">Status</th>
+                    <th>Note</th>
+                </tr>
+            </thead>
+            <tbody id="resultsBody">
+                {% for row in results %}
+                <tr class="status-{{ row.status | lower }}" data-ap="{{ row.ap_label }}">
+                    <td>{{ row.ap_label }}</td>
+                    <td>{{ row.ssid }}</td>
+                    <td>{{ row.iteration }}</td>
+                    <td class="{{ 'rssi-good' if row.rssi_dbm and row.rssi_dbm >= -65 else ('rssi-ok' if row.rssi_dbm and row.rssi_dbm >= -75 else 'rssi-bad') }}">
+                        {{ row.rssi_dbm if row.rssi_dbm is not none else '—' }}
+                    </td>
+                    <td>{{ row.channel if row.channel is not none else '—' }}</td>
+                    <td>{{ row.band or '—' }}</td>
+                    <td class="{{ 'speed-good' if row.download_mbps and row.download_mbps >= 50 else ('speed-ok' if row.download_mbps and row.download_mbps >= 25 else 'speed-bad') }}">
+                        {{ row.download_mbps if row.download_mbps is not none else '—' }}
+                    </td>
+                    <td>{{ row.upload_mbps if row.upload_mbps is not none else '—' }}</td>
+                    <td>{{ row.ping_ms if row.ping_ms is not none else '—' }}</td>
+                    <td class="bssid-cell">{{ row.bssid or '—' }}</td>
+                    <td><span class="badge badge--{{ row.status | lower }}">{{ row.status }}</span></td>
+                    <td class="note-cell">{{ ap_notes.get(row.ap_label, '') }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="empty-state" id="emptyState" {% if results %}style="display:none"{% endif %}>
+            <p>No test results yet. Start the CLI tool and data will appear here automatically.</p>
+        </div>
+    </section>
+
+    <footer class="footer">
+        <p>Wi-Fi Speedtest Tool v1.0.0 — Data refreshes every {{ 10 }} seconds</p>
+    </footer>
+
+    <script src="/static/app_script.js"></script>
+</body>
+</html>
