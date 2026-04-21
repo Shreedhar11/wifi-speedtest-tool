@@ -57,17 +57,21 @@ do {
 """
 
 
-def _run_cmd(cmd: str | list[str], timeout: int = 30) -> subprocess.CompletedProcess:
+def _run_cmd(cmd: str | list[str], timeout: int = 45) -> subprocess.CompletedProcess:
     """Run a command, capture output, log failures."""
     logger.debug("CMD> %s", cmd if isinstance(cmd, str) else " ".join(cmd))
-    result = subprocess.run(
-        cmd, shell=isinstance(cmd, str),
-        capture_output=True, text=True, timeout=timeout,
-    )
-    if result.returncode != 0:
-        logger.warning("Command failed (rc=%d): %s\n%s",
-                        result.returncode, cmd, result.stderr.strip())
-    return result
+    try:
+        result = subprocess.run(
+            cmd, shell=isinstance(cmd, str),
+            capture_output=True, text=True, timeout=timeout,
+        )
+        if result.returncode != 0:
+            logger.warning("Command failed (rc=%d): %s\n%s",
+                            result.returncode, cmd, result.stderr.strip())
+        return result
+    except subprocess.TimeoutExpired as e:
+        logger.warning("Command timed out after %s seconds: %s", timeout, cmd)
+        return subprocess.CompletedProcess(args=cmd, returncode=-1, stdout="", stderr=str(e))
 
 
 def _get_wifi_interface() -> str:
@@ -244,7 +248,7 @@ class MacOSWifiHandler(WifiHandler):
 
         return WifiMetadata(
             ssid=ssid, bssid=bssid, rssi_dbm=rssi,
-            channel=channel, band=_channel_to_band(channel), snr_db=snr,
+            channel=channel, band=_channel_to_band(channel),
         )
 
     def _metadata_via_system_profiler(self) -> WifiMetadata:
@@ -311,7 +315,7 @@ class MacOSWifiHandler(WifiHandler):
             
             return WifiMetadata(
                 ssid=ssid, bssid=bssid, rssi_dbm=rssi,
-                channel=channel, band=band, snr_db=snr,
+                channel=channel, band=band,
             )
             
         except (json.JSONDecodeError, KeyError, ValueError) as e:
